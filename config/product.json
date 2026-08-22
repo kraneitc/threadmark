@@ -1,0 +1,12 @@
+{
+  "name": "Threadmark",
+  "tagline": "Story Reader",
+  "description": "A quiet, intelligent reading room with automatic resume and warm, spoiler-safe reminders.",
+  "builtInBook": {
+    "key": "before-we-were-us",
+    "title": "Before We Were Us",
+    "initials": "BW",
+    "jsonPath": "/books/before-we-were-us/book.json",
+    "epubPath": "/books/before-we-were-us/book.epub"
+  }
+}

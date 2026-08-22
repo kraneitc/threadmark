@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { createBookProgressMap, getOverallBookProgress, resolveOverallBookProgress, snapOverallBookProgress } from "../../features/reader/model/book-progress.ts";
+import { splitPartSections } from "../../features/reader/model/sections.ts";
+
+test("uses scene breaks to divide a part into navigable sections", () => {
+  const blocks = [
+    { type: "p", html: "First scene." },
+    { type: "break", html: "" },
+    { type: "p", html: "Second scene." },
+    { type: "break", html: "" },
+    { type: "p", html: "Third scene." },
+  ];
+
+  const sections = splitPartSections(blocks);
+  assert.equal(sections.length, 3);
+  assert.equal(sections[0][0].html, "First scene.");
+  assert.equal(sections[1][0].type, "break");
+  assert.equal(sections[2][1].html, "Third scene.");
+});
+
+test("keeps a part without scene breaks as one section", () => {
+  assert.equal(splitPartSections([{ type: "p", html: "One continuous scene." }]).length, 1);
+});
+
+test("maps whole-text progress through content-weighted part boundaries", () => {
+  const parts = [
+    { id: "short", label: "Part One", title: "Short", blocks: [{ type: "p", html: "Brief." }] },
+    { id: "long", label: "Part Two", title: "Long", blocks: [{ type: "p", html: "A much longer section of text ".repeat(40) }] },
+  ];
+  const map = createBookProgressMap(parts);
+  assert.ok(map.boundaries[0] < .5);
+  const overall = getOverallBookProgress(map, 1, .4);
+  const resolved = resolveOverallBookProgress(map, overall);
+  assert.equal(resolved.partIndex, 1);
+  assert.ok(Math.abs(resolved.partProgress - .4) < .0001);
+
+  const snapped = snapOverallBookProgress(map, map.boundaries[0] - .02, .03);
+  const snappedLocation = resolveOverallBookProgress(map, snapped);
+  assert.equal(snapped, map.boundaries[0]);
+  assert.deepEqual(snappedLocation, { partIndex: 1, partProgress: 0 });
+  assert.equal(snapOverallBookProgress(map, map.boundaries[0] - .04, .03), map.boundaries[0] - .04);
+});
+
+test("mounts one part while keeping part and section navigation distinct", async () => {
+  const [reader, toolbar, minimap, css] = await Promise.all([
+    readFile(new URL("../../features/reader/reader.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../../features/reader/components/reader-toolbar.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../../features/reader/components/reader-minimap.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../../app/globals.css", import.meta.url), "utf8"),
+  ]);
+  const readerSurface = `${reader}\n${toolbar}`;
+
+  assert.match(readerSurface, /aria-label="Part navigation"/);
+  assert.doesNotMatch(readerSurface, /className="part-position"[^>]*><b>Part<\/b>/);
+  assert.match(readerSurface, /className="memory-button"/);
+  assert.match(readerSurface, /aria-label="What should I remember\?"/);
+  assert.match(readerSurface, /<span className="memory-spark" aria-hidden="true">✦<\/span><\/button>/);
+  assert.match(readerSurface, /aria-label="Previous part"/);
+  assert.match(readerSurface, /aria-label="Next part"/);
+  assert.match(reader, /activeSections\.map/);
+  assert.match(reader, /data-reader-section/);
+  assert.match(reader, /activePartId=\{activePart\.id\}/);
+  assert.match(reader, /aria-label="Position in the entire text"/);
+  assert.match(reader, /bookProgressMap\.boundaries\.map/);
+  assert.match(reader, /part-enter-\$\{partTransitionDirection\}/);
+  assert.match(minimap, /reader\.scrollTo\(\{ top: target, behavior: "smooth" \}\)/);
+  assert.match(minimap, /querySelectorAll<HTMLElement>\("\[data-reader-section\]"\)/);
+  assert.match(minimap, /aria-label="Previous section"/);
+  assert.match(minimap, /aria-label="Next section"/);
+  assert.match(css, /\.topbar[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) auto minmax\(0,\s*1fr\)/);
+  assert.match(css, /\.part-navigation[^}]*justify-self:\s*center/);
+  assert.match(css, /\.part-navigation button[^}]*place-items:\s*center/);
+  assert.match(css, /\.part-navigation button span[^}]*translate:\s*0 -1px/);
+  assert.doesNotMatch(readerSurface, /Temporary animation lab|motion-readout|Reset animation defaults/);
+  assert.doesNotMatch(readerSurface, /Move settings window|settingsDrag|settingsPosition/);
+  assert.match(css, /\.floating-card[^}]*position:\s*fixed/);
+  assert.doesNotMatch(css, /settings-drag-handle/);
+  assert.match(css, /\.reader-shell[^}]*--part-motion-duration:\s*270ms[^}]*--part-motion-distance:\s*92px[^}]*--part-motion-opacity:\s*\.05[^}]*--part-motion-easing:\s*ease-in-out/);
+  assert.match(css, /\.page\.part-enter-forward[^}]*var\(--part-motion-duration\)/);
+  assert.match(css, /@keyframes part-enter-forward[^}]*var\(--part-motion-distance\)/);
+  assert.doesNotMatch(css, /section-enter-down/);
+});
