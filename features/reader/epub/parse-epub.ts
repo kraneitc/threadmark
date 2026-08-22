@@ -15,15 +15,24 @@ const text = (files: Record<string, Uint8Array>, path: string) => {
   if (!file) throw new Error(`EPUB is missing ${path}`);
   return strFromU8(file);
 };
-const resolvePath = (base: string, relative: string) => {
+export const resolvePath = (base: string, relative: string) => {
   const segments = `${base}/${relative}`.split("/");
   const clean: string[] = [];
   for (const segment of segments) {
     if (segment === "..") clean.pop();
-    else if (segment !== ".") clean.push(segment);
+    else if (segment !== "." && segment !== "") clean.push(segment);
   }
   return clean.join("/");
 };
+
+const readerBlockSelector = "p, hr, .scene-break, div";
+
+export const isReaderBlock = (node: Element) =>
+  node.matches("p, hr, .scene-break")
+  || (node.tagName.toLowerCase() === "div" && !node.querySelector(readerBlockSelector));
+
+export const hasReaderContent = (node: Element) =>
+  node.matches("hr, .scene-break") || Boolean(node.textContent?.trim());
 
 export async function parseEpub(file: File): Promise<ReaderBook> {
   const files = unzipSync(new Uint8Array(await file.arrayBuffer()));
@@ -43,15 +52,16 @@ export async function parseEpub(file: File): Promise<ReaderBook> {
     if (!href) throw new Error(`EPUB spine item ${id} has no manifest entry.`);
     const doc = parser.parseFromString(text(files, resolvePath(opfBase, href)), "application/xhtml+xml");
     const heading = doc.querySelector("h1, h2")?.textContent?.trim() || `Chapter ${index + 1}`;
-    const nodes = Array.from(doc.body.querySelectorAll("p, hr, .scene-break"));
+    const nodes = Array.from(doc.body.querySelectorAll(readerBlockSelector)).filter(isReaderBlock).filter(hasReaderContent);
     const blocks: BookBlock[] = nodes.map((node) => {
-      if (node.tagName === "HR" || node.classList.contains("scene-break")) return { type: "break", html: "" };
+      if (node.matches("hr, .scene-break")) return { type: "break", html: "" };
       const copy = node.cloneNode(true) as HTMLElement;
-      copy.querySelectorAll("*").forEach((child) => { if (!allowed.has(child.tagName)) child.replaceWith(...Array.from(child.childNodes)); });
+      copy.querySelectorAll("*").forEach((child) => { if (!allowed.has(child.tagName.toUpperCase())) child.replaceWith(...Array.from(child.childNodes)); });
       copy.querySelectorAll("*").forEach((child) => Array.from(child.attributes).forEach((attribute) => child.removeAttribute(attribute.name)));
       return { type: "p", html: copy.innerHTML };
     });
     return { id: `imported-${index + 1}`, label: `Chapter ${index + 1}`, title: heading, blocks };
-  });
+  }).filter((part) => part.blocks.some((block) => block.type === "p" && block.html.trim()));
+  if (!parts.length) throw new Error("This EPUB has no readable text in its spine.");
   return { format: "epub", title, author, parts };
 }

@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "test": "npm run test:unit",
-    "test:unit": "node --experimental-strip-types --test tests/unit/part-navigation.test.mjs tests/unit/reading-position.test.mjs tests/unit/scroll-control.test.mjs tests/unit/scroll-history.test.mjs",
+    "test:unit": "node --experimental-strip-types --test tests/unit/epub-path.test.mjs tests/unit/part-navigation.test.mjs tests/unit/reading-position.test.mjs tests/unit/scroll-control.test.mjs tests/unit/scroll-history.test.mjs",
     "test:integration": "npm run build && node --test tests/integration/rendered-html.test.mjs",
     "lint": "eslint . --ignore-pattern .next",
     "validate": "npm run lint && npm run test:unit && npm run test:integration",
