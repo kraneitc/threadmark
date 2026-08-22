@@ -1,20 +1,67 @@
 services:
-  threadmark:
-    image: ${THREADMARK_IMAGE:-threadmark:local}
-    build:
-      context: .
-      args:
-        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+  updater:
+    image: node:24-bookworm
+    container_name: threadmark-updater
+    working_dir: /repo
+    restart: unless-stopped
+    init: true
+    volumes:
+      - repository:/repo
+      - generated-site:/site
+    environment:
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      UPDATE_INTERVAL_SECONDS: ${UPDATE_INTERVAL_SECONDS:-3600}
+    command:
+      - /bin/sh
+      - -c
+      - |
+        if [ ! -d /repo/.git ]; then
+          git clone --branch main --single-branch \
+            https://github.com/kraneitc/threadmark.git /repo || exit 1
+        fi
+
+        while true; do
+          if git -C /repo fetch origin main &&
+             git -C /repo reset --hard origin/main; then
+
+            commit="$$(git -C /repo rev-parse HEAD)"
+            deployed="$$(cat /site/.deployed-commit 2>/dev/null || true)"
+
+            if [ "$$commit" != "$$deployed" ]; then
+              rm -rf /repo/out
+
+              if cd /repo &&
+                 npm ci &&
+                 npm run validate; then
+
+                find /site -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+                cp -a /repo/out/. /site/
+                printf '%s\n' "$$commit" > /site/.deployed-commit
+                echo "Deployed commit $$commit"
+              else
+                echo "Build failed; continuing to serve the previous version"
+              fi
+            fi
+          fi
+
+          sleep "$$UPDATE_INTERVAL_SECONDS"
+        done
+
+  web:
+    image: nginx:alpine
+    container_name: threadmark-site
     restart: unless-stopped
     ports:
-      - "${THREADMARK_PORT:-3000}:3000"
-    environment:
-      NODE_ENV: production
-      HOSTNAME: 0.0.0.0
-      PORT: 3000
+      - "${THREADMARK_PORT:-3000}:80"
+    volumes:
+      - generated-site:/usr/share/nginx/html:ro
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/ || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1/ || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      start_period: 60s
+
+volumes:
+  repository:
+  generated-site:

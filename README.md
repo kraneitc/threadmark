@@ -31,19 +31,26 @@ npm run test:integration
 
 Run the full sequence with `npm run validate`.
 
-## Container deployment
+## Portainer deployment
 
-The application uses standard Next.js standalone output. Build and run the same
-stack locally with:
+The production build is a static export served by nginx. The stack pulls
+published Node and nginx images; Portainer does not build a custom image.
+Instead, the updater container clones this repository, validates and builds a
+new commit, and publishes `out/` to a shared volume while nginx continues to
+serve the last successful build.
+
+Start the same stack locally with:
 
 ```sh
-docker compose up --build -d
+docker compose up -d
+docker logs -f threadmark-updater
 ```
 
 For Portainer, create a stack from this Git repository and select `compose.yml`
 as the Compose path. Set `THREADMARK_PORT` if port 3000 is already occupied and
-set `NEXT_PUBLIC_SITE_URL` to the externally visible URL before building the
-image. See `docs/deployment.md` for the full handoff.
+set `NEXT_PUBLIC_SITE_URL` to the externally visible URL. The initial site
+appears after the updater's first successful build. See `docs/deployment.md`
+for the full handoff.
 
 ## Project layout
 
@@ -55,7 +62,7 @@ image. See `docs/deployment.md` for the full handoff.
 - `config/product.json` is the single place for working product identity and
   built-in book URLs.
 - `tests/unit/` covers reader calculations and behavioral source contracts.
-- `tests/integration/` verifies the production build and standalone output.
+- `tests/integration/` verifies the static production export and bundled assets.
 
 More detail is available in `docs/architecture.md`.
 

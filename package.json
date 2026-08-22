@@ -8,8 +8,6 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "node .next/standalone/server.js",
-    "postbuild": "node scripts/prepare-standalone.mjs",
     "test": "npm run test:unit",
     "test:unit": "node --experimental-strip-types --test tests/unit/part-navigation.test.mjs tests/unit/reading-position.test.mjs tests/unit/scroll-control.test.mjs tests/unit/scroll-history.test.mjs",
     "test:integration": "npm run build && node --test tests/integration/rendered-html.test.mjs",

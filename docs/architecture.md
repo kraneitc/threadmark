@@ -35,6 +35,13 @@ No database or server-side identity layer is currently required.
 
 ## Deployment
 
-Next.js produces `output: "standalone"`. The multi-stage Docker image copies the
-standalone server, static build assets, and public files into a non-root runtime
-image. `compose.yml` is the local and Portainer stack definition.
+Next.js produces `output: "export"`, creating a complete static site in `out/`.
+The Portainer stack contains two services:
+
+- `updater` polls the Git repository, validates new commits, and copies a
+  successful export into the `generated-site` volume.
+- `web` serves that volume with nginx.
+
+The updater records the deployed commit in the generated volume. A failed build
+does not replace the last successful site. No custom image build or Node.js
+runtime is required in the serving container.

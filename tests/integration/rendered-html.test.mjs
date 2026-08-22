@@ -4,15 +4,15 @@ import test from "node:test";
 
 const repositoryRoot = new URL("../../", import.meta.url);
 
-test("emits a standalone server for the container image", async () => {
-  await access(new URL(".next/standalone/server.js", repositoryRoot));
-  await access(new URL(".next/standalone/.next/static", repositoryRoot));
-  await access(new URL(".next/standalone/public/books/before-we-were-us/book.json", repositoryRoot));
+test("emits a complete static site for nginx", async () => {
+  await access(new URL("out/index.html", repositoryRoot));
+  await access(new URL("out/_next/static", repositoryRoot));
+  await access(new URL("out/books/before-we-were-us/book.json", repositoryRoot));
 });
 
 test("pre-renders the configured product shell and metadata", async () => {
   const [html, productJson] = await Promise.all([
-    readFile(new URL(".next/server/app/index.html", repositoryRoot), "utf8"),
+    readFile(new URL("out/index.html", repositoryRoot), "utf8"),
     readFile(new URL("config/product.json", repositoryRoot), "utf8"),
   ]);
   const product = JSON.parse(productJson);
@@ -26,8 +26,8 @@ test("pre-renders the configured product shell and metadata", async () => {
 
 test("ships the configured built-in book assets", async () => {
   const [book] = await Promise.all([
-    readFile(new URL("public/books/before-we-were-us/book.json", repositoryRoot), "utf8"),
-    access(new URL("public/books/before-we-were-us/book.epub", repositoryRoot)),
+    readFile(new URL("out/books/before-we-were-us/book.json", repositoryRoot), "utf8"),
+    access(new URL("out/books/before-we-were-us/book.epub", repositoryRoot)),
   ]);
 
   const parsed = JSON.parse(book);
